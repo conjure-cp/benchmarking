@@ -1,7 +1,7 @@
 # Requirements
 # Gnu Parallel
 # runsolver on path
-# runner in the same directory
+# essence_collector.py in the same directory
 # conjure-oxide on path
 # Already existing SRC_DIR, DEST_DIR, and runner_temp dir (for the runner)
 
