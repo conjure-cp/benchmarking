@@ -18,6 +18,9 @@ import pandas as pd
 import essence_collector
 
 
+RUN_METADATA_FILENAME = "run_metadata.json"
+
+
 def build_command(config_path, limits, tmp_dir) -> list[str]:
     try:
         with config_path.open() as fp:
@@ -31,6 +34,12 @@ def build_command(config_path, limits, tmp_dir) -> list[str]:
         for args in config["args"]:
             run_temp = tmp_dir / (config["problem_names"][0] + str(time.time()))
             run_temp.mkdir()
+            fields = config.get("fields", {})
+            if not isinstance(fields, dict):
+                fields = {}
+            (run_temp / RUN_METADATA_FILENAME).write_text(
+                json.dumps(fields), encoding="utf-8"
+            )
             essence_path = config_path.parent / (
                 config["problem_names"][0] + ".essence"
             )
@@ -48,6 +57,9 @@ def build_command(config_path, limits, tmp_dir) -> list[str]:
                 for param in params_dir_path.glob("*.param"):
                     param_run_temp = run_temp / param.name
                     param_run_temp.mkdir()
+                    (param_run_temp / RUN_METADATA_FILENAME).write_text(
+                        json.dumps(fields), encoding="utf-8"
+                    )
                     commands.append(
                         f"cd {param_run_temp.resolve()}; runsolver -w watch.log -v values.log -o tool_output.log {" ".join(f"{k} {v}" for k, v in limits.items())} {config["conjure_path"]} {" ".join(args)}{" --stats stats.json" if config["oxide"] else ""} {essence_path.resolve()} {param.resolve()}"
                     )
@@ -72,11 +84,11 @@ def solve_problems(essence_dir, limits, output_dir):
             "parallel",
             "--eta",
             "-j",
-            "0",
+            "160",
             "--memfree",
             "50G",
-            #"--delay",
-            #"1sauto",
+            "--delay",
+            "1s",
             "--joblog",
             "essence_times_parallel.log",
             "::::",
@@ -135,6 +147,26 @@ def _boolean_value(values, key):
     return str(values.get(key, "false")).strip().lower() == "true"
 
 
+def _parse_run_metadata(instance_dir, runs_dir):
+    directory = instance_dir
+    while True:
+        for filename in (RUN_METADATA_FILENAME, "metadata.json"):
+            metadata_path = directory / filename
+            if metadata_path.is_file():
+                try:
+                    with metadata_path.open() as f:
+                        metadata = json.load(f)
+                    if isinstance(metadata, dict):
+                        return metadata
+                except (json.JSONDecodeError, OSError):
+                    pass
+
+        if directory == runs_dir or runs_dir not in directory.parents:
+            break
+        directory = directory.parent
+    return {}
+
+
 def process_outputs(runs_dir, output_file):
     time_data = []
     instance_dirs = []
@@ -155,11 +187,14 @@ def process_outputs(runs_dir, output_file):
         values = _parse_runsolver_values(instance_dir / "values.log")
         timeout = _boolean_value(values, "TIMEOUT")
         memout = _boolean_value(values, "MEMOUT")
+        metadata = _parse_run_metadata(instance_dir, runs_dir)
 
         row = {
             "name": _problem_name(run_dir, stats),
             "params": _param_name(instance_dir, stats),
         }
+        for key, value in metadata.items():
+            row.setdefault(key, value)
 
         if stats:
             status = stats.get("status", "")
@@ -268,11 +303,10 @@ def solve(args):
     if not args.limits.is_file():
         parser.error(f"limits is not a file: {args.limits}")
 
-    args.tmp_dir.mkdir(parents=True, exist_ok=True)
     with args.limits.open() as f:
         limits = json.load(f)
 
-    solve_problems(args.DEST_DIR, limits, args.OUTPUT_DIR, args.tmp_dir)
+    solve_problems(args.DEST_DIR, limits, args.OUTPUT_DIR)
 
 
 def process(args):
