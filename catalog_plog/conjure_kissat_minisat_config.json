@@ -1,0 +1,36 @@
+{
+    "options": [
+        {
+            "conjure_path": "conjure",
+            "args": [
+                [
+                    "solve",
+                    "--solver",
+                    "kissat"
+                ]
+            ],
+            "fields": {
+                "solver": "kissat"
+            },
+            "problem_names": null,
+            "negate": false,
+            "oxide": false
+        },
+        {
+            "conjure_path": "conjure",
+            "args": [
+                [
+                    "solve",
+                    "--solver",
+                    "minisat"
+                ]
+            ],
+            "fields": {
+                "solver": "minisat"
+            },
+            "problem_names": null,
+            "negate": false,
+            "oxide": false
+        }
+    ]   
+}
